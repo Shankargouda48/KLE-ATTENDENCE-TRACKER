@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ---------------------------------------------------------
+    // Helper functions
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(data) {
+      return data.createdBy == request.auth.uid || !('createdBy' in data);
+    }
+
+    // ---------------------------------------------------------
+    // Global Safety Net
+    // ---------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Classes
+    // ---------------------------------------------------------
+    match /classes/{classId} {
+      // Teachers see their own, Students can read class info for context
+      allow list: if isSignedIn(); 
+      allow get: if isSignedIn();
+      
+      allow create: if isSignedIn() && isValidClass(incoming());
+      
+      allow update: if isSignedIn() && isOwner(existing()) && isValidClass(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'division'])
+      );
+      
+      allow delete: if isSignedIn() && isOwner(existing());
+
+      function isValidClass(data) {
+        return data.name is string && data.name.size() > 0 && data.name.size() <= 100
+            && data.division is string && data.division.size() > 0 && data.division.size() <= 10
+            && data.createdAt is number
+            && data.createdBy == request.auth.uid;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Students
+    // ---------------------------------------------------------
+    match /students/{studentId} {
+      // Secure List Query: Teachers see their students, Students see themselves
+      allow list: if isSignedIn() && (isOwner(resource.data) || resource.data.email == request.auth.token.email);
+      allow get: if isSignedIn() && (isOwner(resource.data) || resource.data.email == request.auth.token.email);
+      
+      allow create: if isSignedIn() && isValidStudent(incoming());
+      
+      allow update: if isSignedIn() && isOwner(existing()) && isValidStudent(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'usn', 'email'])
+      );
+      
+      allow delete: if isSignedIn() && isOwner(existing());
+
+      function isValidStudent(data) {
+        return data.usn is string && data.usn.size() > 0 && data.usn.size() <= 32
+            && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+            && (data.email == null || (data.email is string && data.email.size() <= 100))
+            && data.classId is string && exists(/databases/$(database)/documents/classes/$(data.classId))
+            && data.createdAt is number
+            && data.createdBy == request.auth.uid;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Attendance Records
+    // ---------------------------------------------------------
+    match /attendance/{recordId} {
+      // Secure List Query: Teachers see their class records, Students see their own
+      allow list: if isSignedIn() && (isOwner(resource.data) || exists(/databases/$(database)/documents/students/$(resource.data.studentId)) && get(/databases/$(database)/documents/students/$(resource.data.studentId)).data.email == request.auth.token.email);
+      allow get: if isSignedIn() && (isOwner(resource.data) || exists(/databases/$(database)/documents/students/$(resource.data.studentId)) && get(/databases/$(database)/documents/students/$(resource.data.studentId)).data.email == request.auth.token.email);
+      
+      allow create, update: if isSignedIn() && isValidAttendance(incoming());
+      
+      allow delete: if isSignedIn() && isOwner(existing());
+
+      function isValidAttendance(data) {
+        return data.studentId is string && exists(/databases/$(database)/documents/students/$(data.studentId))
+            && data.classId is string && exists(/databases/$(database)/documents/classes/$(data.classId))
+            && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+            && data.status in ['present', 'absent']
+            && data.timestamp is number
+            && data.createdBy == request.auth.uid;
+      }
+    }
+  }
+}

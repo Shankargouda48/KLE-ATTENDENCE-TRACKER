@@ -1,0 +1,56 @@
+{
+  "entities": {
+    "AttendanceClass": {
+      "title": "Attendance Class",
+      "description": "Represents a class or batch of students",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name of the class (e.g. BCA)" },
+        "division": { "type": "string", "description": "Division (e.g. 1 or A)" },
+        "createdAt": { "type": "number", "description": "Unix timestamp of creation" },
+        "createdBy": { "type": "string", "description": "UID of the teacher who created this class" }
+      },
+      "required": ["name", "division", "createdAt", "createdBy"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Represents an individual student in a class",
+      "type": "object",
+      "properties": {
+        "usn": { "type": "string", "description": "University Seat Number" },
+        "name": { "type": "string", "description": "Student's full name" },
+        "email": { "type": "string", "description": "Student's login email" },
+        "classId": { "type": "string", "description": "ID of the class they belong to" },
+        "createdAt": { "type": "number", "description": "Unix timestamp of creation" }
+      },
+      "required": ["usn", "name", "classId", "createdAt"]
+    },
+    "AttendanceRecord": {
+      "title": "Attendance Record",
+      "description": "A single attendance entry for a student on a specific date",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "description": "ID of the student" },
+        "classId": { "type": "string", "description": "ID of the class" },
+        "date": { "type": "string", "description": "ISO date string YYYY-MM-DD" },
+        "status": { "type": "string", "enum": ["present", "absent"], "description": "Attendance status" },
+        "timestamp": { "type": "number", "description": "Server timestamp of record creation" }
+      },
+      "required": ["studentId", "classId", "date", "status", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/classes/{classId}": {
+      "schema": "AttendanceClass",
+      "description": "Collection of classes"
+    },
+    "/students/{studentId}": {
+      "schema": "Student",
+      "description": "Collection of all students"
+    },
+    "/attendance/{recordId}": {
+      "schema": "AttendanceRecord",
+      "description": "Collection of attendance records"
+    }
+  }
+}
